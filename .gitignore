@@ -44,6 +44,13 @@ outputs/
 2026-05-03_conversation_and_plan.md
 .claude/
 
+# Scratch references from the prior analytical project (kept on disk
+# locally for reference, but not committed to this repo — their content
+# is redistributed into the new src/ and model card).
+arm_analysis.ipynb
+arm_approach.md
+dismissed_future_work.md
+
 # Test / coverage
 .pytest_cache/
 .coverage
