@@ -52,7 +52,9 @@ def load_household_data(path: Path | str, *, require_target: bool = True) -> pd.
     input must conform to :data:`RawHouseholdSchema` — both ``arrears_flag``
     and ``arrears_amount`` are required. When ``False`` (for prediction
     on fresh unseen data), :data:`RawHouseholdSchemaUnlabelled` is used,
-    which drops those two columns from the contract.
+    which drops those two columns from the contract; any target columns
+    that happen to be present are stripped before validation so the
+    strict schema still accepts the frame.
 
     The function raises ``pandera.errors.SchemaError`` on any mismatch
     (unknown category, wrong dtype, missing/extra column, malformed
@@ -68,8 +70,14 @@ def load_household_data(path: Path | str, *, require_target: bool = True) -> pd.
     if not nulls.empty:
         logger.info("Null counts: %s", nulls.to_dict())
 
-    schema = RawHouseholdSchema if require_target else RawHouseholdSchemaUnlabelled
-    return schema.validate(df)
+    if require_target:
+        return RawHouseholdSchema.validate(df)
+
+    to_drop = [c for c in ("arrears_flag", "arrears_amount") if c in df.columns]
+    if to_drop:
+        logger.info("Unlabelled load: dropping target columns %s", to_drop)
+        df = df.drop(columns=to_drop)
+    return RawHouseholdSchemaUnlabelled.validate(df)
 
 
 def load_imd(path: Path | str) -> pd.DataFrame:

@@ -10,6 +10,7 @@ import pytest
 
 from arrears_risk_model.config import load_config
 from arrears_risk_model.predict import (
+    _verify_features_match,
     apply_equity_overlay,
     load_latest_model,
     run_prediction,
@@ -121,6 +122,40 @@ def test_load_latest_model_returns_pipeline(predict_config) -> None:
     assert run_dir.is_dir()
     assert "trained_at" in metadata
     assert hasattr(pipeline, "predict_proba")
+
+
+def test_verify_features_match_passes_when_all_present(joined_df: pd.DataFrame) -> None:
+    """The guard is a no-op when every required raw feature is in the input."""
+    config = load_config()
+    metadata = {
+        "features": config.columns.all_input_features,
+        "config": config.model_dump(mode="json"),
+    }
+    _verify_features_match(metadata, joined_df)
+
+
+def test_verify_features_match_raises_on_missing(joined_df: pd.DataFrame) -> None:
+    """Dropping a required feature column raises a clear RuntimeError."""
+    config = load_config()
+    metadata = {
+        "features": config.columns.all_input_features,
+        "config": config.model_dump(mode="json"),
+    }
+    bad = joined_df.drop(columns=["monthly_rent"])
+    with pytest.raises(RuntimeError, match="monthly_rent"):
+        _verify_features_match(metadata, bad)
+
+
+def test_verify_features_match_ignores_engineered(joined_df: pd.DataFrame) -> None:
+    """Engineered features are built inside the pipeline; their absence in
+    the input must not trigger the guard."""
+    config = load_config()
+    metadata = {
+        "features": config.columns.all_input_features,  # includes total_shortfall
+        "config": config.model_dump(mode="json"),
+    }
+    assert "total_shortfall" not in joined_df.columns
+    _verify_features_match(metadata, joined_df)  # must not raise
 
 
 def test_input_flag_overrides_household_path(

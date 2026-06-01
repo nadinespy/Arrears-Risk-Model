@@ -122,6 +122,29 @@ def apply_equity_overlay(
     return composite
 
 
+def _verify_features_match(metadata: dict, x_df: pd.DataFrame) -> None:
+    """Refuse to score if the input is missing features the trained model expects.
+
+    Compares the raw input columns against ``metadata["features"]``, after
+    subtracting engineered features (which are built inside the pipeline
+    from raw inputs). Failure mode this catches: a model trained on an
+    older schema is loaded against data whose columns have been renamed,
+    dropped, or added — sklearn would otherwise raise a cryptic
+    ``KeyError`` (or worse, silently align by position).
+    """
+    expected = set(metadata["features"])
+    engineered = set(metadata["config"]["columns"]["engineered"])
+    required_raw = expected - engineered
+
+    missing = required_raw - set(x_df.columns)
+    if missing:
+        raise RuntimeError(
+            f"Input data is missing features the trained model expects: "
+            f"{sorted(missing)}. Retrain the model on the current schema "
+            f"or supply the missing columns."
+        )
+
+
 def run_prediction(config: Config, model_name: str = "xgb") -> Path:
     """Score all households and write a ranked priority list to ``outputs/``.
 
@@ -129,14 +152,17 @@ def run_prediction(config: Config, model_name: str = "xgb") -> Path:
     """
     paths = config.paths.resolved()
 
-    pipeline, _metadata, run_dir = load_latest_model(paths.model_dir, model_name)
+    pipeline, metadata, run_dir = load_latest_model(paths.model_dir, model_name)
 
     logger.info("Loading data for scoring")
-    dataset = prepare_dataset(paths.household_data, paths.imd_data)
+    dataset = prepare_dataset(
+        paths.household_data, paths.imd_data, require_target=False,
+    )
 
-    target = config.columns.target
     references = dataset["reference"].reset_index(drop=True)
-    x_df = dataset.drop(columns=[target]).reset_index(drop=True)
+    x_df = dataset.reset_index(drop=True)
+
+    _verify_features_match(metadata, x_df)
 
     predicted_proba = pd.Series(
         pipeline.predict_proba(x_df)[:, 1],
