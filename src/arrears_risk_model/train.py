@@ -13,7 +13,13 @@ Orchestration::
               cross-validate, then fit on full training set
           evaluate on held-out test set
           compute calibration + fairness metrics
+          refit winning pipeline on full (train+test) data for production
     → save artefacts to models/{timestamp}/
+
+The held-out metrics in metadata.json are the unbiased performance
+estimate. The serialised joblib is the production-refit pipeline
+(fit on every row), so predict.py does not mix in-sample and
+out-of-sample scores in one output.
 
 Artefacts written per run::
 
@@ -153,6 +159,15 @@ def run_training(config: Config) -> Path:
             "calibration": calibration_res,
             "fairness": fairness_res,
         }
+
+        # Refit the winning pipeline on the full dataset for production
+        # scoring. Held-out metrics above remain the honest estimate; the
+        # serialised model is fit on every row so predict.py does not mix
+        # in-sample and out-of-sample scores in a single output CSV.
+        logger.info(
+            "Refitting %s on full dataset (n=%d) for production", model_name, len(x_df),
+        )
+        fitted.fit(x_df, y)
         fitted_pipelines[model_name] = fitted
 
     # --- Save artefacts -----------------------------------------------------
@@ -169,6 +184,7 @@ def run_training(config: Config) -> Path:
         "trained_at": timestamp,
         "n_train": len(x_train),
         "n_test": len(x_test),
+        "n_production_fit": len(x_df),
         "features": config.columns.all_input_features,
         "target": target,
         "config": config.model_dump(mode="json"),

@@ -169,3 +169,43 @@ def test_metadata_n_train_n_test_sum(training_config) -> None:
     with open(run_dir / "metadata.json") as f:
         meta = json.load(f)
     assert meta["n_train"] + meta["n_test"] == 50
+
+
+def test_metadata_n_production_fit_equals_full_dataset(training_config) -> None:
+    """The serialised pipeline is refit on every row; n_production_fit
+    records the row count it was fit on (= n_train + n_test)."""
+    run_dir = run_training(training_config)
+    with open(run_dir / "metadata.json") as f:
+        meta = json.load(f)
+    assert meta["n_production_fit"] == meta["n_train"] + meta["n_test"] == 50
+
+
+def test_saved_pipeline_was_refit_on_full_dataset(training_config) -> None:
+    """The saved pipeline's in-sample fit covers x_test rows, so its
+    predictions on them differ from a freshly fit train-only pipeline."""
+    from sklearn.base import clone
+    from sklearn.model_selection import train_test_split
+
+    from arrears_risk_model.data import prepare_dataset
+
+    run_dir = run_training(training_config)
+    dataset = prepare_dataset(
+        training_config.paths.household_data, training_config.paths.imd_data,
+    )
+    target = training_config.columns.target
+    x_df = dataset.drop(columns=[target])
+    y = dataset[target]
+    x_train, x_test, y_train, _ = train_test_split(
+        x_df, y,
+        test_size=training_config.training.test_size,
+        random_state=training_config.training.random_state,
+        stratify=y if training_config.training.cv_stratify else None,
+    )
+
+    saved = joblib.load(run_dir / "lr_pipeline.joblib")
+    train_only = clone(saved).fit(x_train, y_train)
+
+    saved_proba = saved.predict_proba(x_test)[:, 1]
+    train_only_proba = train_only.predict_proba(x_test)[:, 1]
+    # If the saved pipeline had been the train-only fit, these would match.
+    assert not pd.Series(saved_proba).equals(pd.Series(train_only_proba))
