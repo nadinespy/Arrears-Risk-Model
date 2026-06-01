@@ -147,26 +147,32 @@ def test_recode_binaries_rejects_unexpected_value(raw_household_df: pd.DataFrame
 
 # ---------- verify_arrears_consistency ----------
 
-def test_verify_arrears_consistency_clean(raw_household_df: pd.DataFrame) -> None:
-    """A frame engineered to be consistent reports zero inconsistencies."""
+def test_verify_arrears_consistency_clean(
+    raw_household_df: pd.DataFrame, caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A consistent frame logs the all-OK message at INFO level."""
     df = raw_household_df.copy()
     df["arrears_amount"] = df["arrears_flag"].map({"Yes": 100.0, "No": 0.0})
-    assert verify_arrears_consistency(df) == 0
+    with caplog.at_level(logging.INFO, logger="arrears_risk_model.data"):
+        verify_arrears_consistency(df)
+    assert any("all 50 rows OK" in r.message for r in caplog.records)
 
 
 def test_verify_arrears_consistency_logs_inconsistencies(
     raw_household_df: pd.DataFrame, caplog: pytest.LogCaptureFixture
 ) -> None:
-    """Mismatches are counted and logged at WARNING level (not raised)."""
+    """Mismatches are logged at WARNING level with the count."""
     df = raw_household_df.copy()
     df["arrears_amount"] = df["arrears_flag"].map({"Yes": 100.0, "No": 0.0})
     # Flip a "Yes" row's amount to 0 so flag and amount disagree.
     yes_idx = df.index[df["arrears_flag"].eq("Yes")][0]
     df.loc[yes_idx, "arrears_amount"] = 0.0
     with caplog.at_level(logging.WARNING):
-        count = verify_arrears_consistency(df)
-    assert count == 1
-    assert any("inconsistent" in r.message.lower() for r in caplog.records)
+        verify_arrears_consistency(df)
+    assert any(
+        "1/" in r.message and "inconsistent" in r.message.lower()
+        for r in caplog.records
+    )
 
 
 # ---------- prepare_dataset ----------

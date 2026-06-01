@@ -152,14 +152,14 @@ def recode_binaries(df: pd.DataFrame) -> pd.DataFrame:
     return out
 
 
-def verify_arrears_consistency(df: pd.DataFrame) -> int:
+def verify_arrears_consistency(df: pd.DataFrame) -> None:
     """Cross-check ``arrears_flag`` against ``arrears_amount``.
 
     A consistent row has ``arrears_flag == 'Yes'`` exactly when
-    ``arrears_amount > 0``. Logs a warning with the count and returns
-    it; does not raise, because small inconsistencies (rounding,
-    in-flight payments) can legitimately appear in council data and
-    we want them surfaced rather than silently filtered.
+    ``arrears_amount > 0``. Logs a warning with the count; does not
+    raise, because small inconsistencies (rounding, in-flight payments)
+    can legitimately appear in council data and we want them surfaced
+    rather than silently filtered.
     """
     flag_col = df["arrears_flag"]
     # Works on both raw ("Yes"/"No" strings) and recoded (0/1 ints) frames.
@@ -170,7 +170,7 @@ def verify_arrears_consistency(df: pd.DataFrame) -> int:
         flag_positive = flag_col.eq("Yes")
 
     amount_positive = df["arrears_amount"] > 0
-    inconsistent = (flag_positive != amount_positive).sum()
+    inconsistent = int((flag_positive != amount_positive).sum())
 
     if inconsistent:
         logger.warning(
@@ -179,8 +179,6 @@ def verify_arrears_consistency(df: pd.DataFrame) -> int:
         )
     else:
         logger.info("Arrears flag/amount consistency check: all %d rows OK", len(df))
-
-    return int(inconsistent)
 
 
 def prepare_dataset(
