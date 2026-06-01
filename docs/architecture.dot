@@ -48,9 +48,10 @@ digraph arrears_risk_pipeline {
         node [shape=box, fillcolor="#c8e6c9"];
         ingest   [label="Ingestion + validation\npandera schemas (strict)\nload, IMD join, recode binaries"];
         features [label="Feature engineering\nsklearn ColumnTransformer\nimputer · scaler · OHE · ordinal\n+ engineered total_shortfall"];
-        tune     [label="Tune + cross-validate\nGridSearchCV (stratified 5-fold)\nLR + XGBoost in parallel"];
-        evaluate [label="Evaluation\nROC-AUC · PR-AUC · F1\ncalibration · Brier\nfairness slices"];
-        ingest -> features -> tune -> evaluate;
+        tune     [label="Tune + cross-validate\nGridSearchCV (stratified 5-fold)\nLR + XGBoost in parallel\nfit on x_train only"];
+        evaluate [label="Evaluation on held-out x_test\nROC-AUC · PR-AUC · F1\ncalibration · Brier\nfairness slices"];
+        refit    [label="Refit on full dataset\n(x_train + x_test)\nfor production scoring"];
+        ingest -> features -> tune -> evaluate -> refit;
     }
 
     // ========================= REGISTRY =========================
@@ -68,8 +69,8 @@ digraph arrears_risk_pipeline {
         label = "Inference (arrears-predict --input <file>)"; labeljust="l"; fontsize=10;
         style="rounded,filled"; fillcolor="#f1f8e9"; color="#7cb342";
         node [shape=box, fillcolor="#c8e6c9"];
-        load_latest [label="Load latest pipeline\nschema-validate input"];
-        score       [label="predict_proba\non non-arrears caseload"];
+        load_latest [label="Load latest pipeline\nschema-validate input (unlabelled)\nfeature-match guard vs. metadata"];
+        score       [label="predict_proba\non every household"];
         equity      [label="Equity overlay\n+children / +disability\n(config-driven, additive)"];
         rank        [label="Rank descending\nwrite priority list"];
         priority    [shape=note, fillcolor="#bbdefb",
@@ -99,7 +100,7 @@ digraph arrears_risk_pipeline {
     hh_new   -> load_latest [label="--input"];
     imd      -> load_latest [style=dashed, label="(joined again at inference)"];
 
-    evaluate -> run_dir [label="joblib + metadata"];
+    refit    -> run_dir [label="joblib + metadata"];
     run_dir  -> load_latest;
 
     // Production wiring (all dashed = described, not implemented).
@@ -115,7 +116,7 @@ digraph arrears_risk_pipeline {
     // Pin ranks across columns for compactness.
     { rank=same; ingest;       orchestrator; }
     { rank=same; tune;         registry_prod; }
-    { rank=same; load_latest;  drift; }
+    { rank=same; refit;        drift; }
     { rank=same; equity;       retrain_gate; }
 
     // ========================= LEGEND =========================

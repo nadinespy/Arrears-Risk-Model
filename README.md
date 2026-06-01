@@ -65,12 +65,15 @@ Equivalent: `uv run python -m arrears_risk_model.train`.
 ## Prediction
 
 ```bash
-arrears-predict                   # score with XGBoost pipeline (default)
-arrears-predict --model lr        # use logistic regression instead
-arrears-predict --output-dir /tmp # override output directory
+arrears-predict                                    # score the default input
+arrears-predict --model lr                         # use logistic regression
+arrears-predict --input data/2026-05-01.xlsx       # score a fresh export
+arrears-predict --output-dir /tmp                  # override output directory
 ```
 
-Reads input data from `data/`, loads the most recently trained pipeline from `models/`, applies the equity overlay, and writes a ranked CSV to `outputs/`.
+Loads the most recently trained pipeline from `models/`, scores every row in the input, applies the equity overlay, and writes a ranked CSV to `outputs/`. The `--input` flag accepts a fresh monthly export with or without `arrears_flag`/`arrears_amount` columns (production data typically has neither).
+
+Before scoring, predict compares the input columns against the feature list recorded in the model's `metadata.json` and refuses to run if anything required is missing — so a stale model can't silently score data with a drifted schema.
 
 Equivalent: `uv run python -m arrears_risk_model.predict`.
 
