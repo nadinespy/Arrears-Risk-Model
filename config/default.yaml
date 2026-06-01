@@ -53,12 +53,12 @@ columns:
     - age_bracket
 
 imputation:
-  # 'zero' chosen so the standalone ben_cap_amount feature and the engineered
-  # total_shortfall (= lha_shortfall_weekly + ben_cap_amount.fillna(0)) agree:
-  # missing benefit cap is treated as "no cap" rather than "typical-cap value".
-  # Applies to every continuous feature, but in practice only ben_cap_amount
-  # has any NaN in the source data.
-  ben_cap_amount_strategy: zero    # one of: median, mean, constant, zero
+  # Applies to every continuous feature. In the observed source data only
+  # ben_cap_amount has any NaN (1 row of 17,831). 'Amount of benefit cap
+  # applied' uses 0 as the explicit value for "not capped", so a NaN is
+  # missing data rather than a structural zero — median is the conservative
+  # fill for an unknown numeric amount.
+  continuous_imputation_strategy: median   # one of: median, mean, constant, zero
 
 models:
   lr:

@@ -58,18 +58,17 @@ def _add_total_shortfall(df: pd.DataFrame) -> pd.DataFrame:
     feature engineering happens *inside* the pipeline (no train/serve skew).
 
     total_shortfall = lha_shortfall_weekly + ben_cap_amount
-    Missing ben_cap_amount is treated as 0 (household has no benefit cap).
-    The underlying ben_cap_amount column is kept and imputed separately by
-    the continuous-feature imputer downstream — keep the YAML's
-    ``imputation.ben_cap_amount_strategy`` aligned with this convention
-    (default ``zero``) so the two paths agree on what "missing" means.
+
+    A NaN in ``ben_cap_amount`` propagates to ``total_shortfall``; the
+    downstream continuous-feature imputer handles it under the same
+    strategy as every other continuous column.
 
     If a second engineered feature is added later, give it its own
     ``_add_<name>`` function and chain them inside a single
     ``FunctionTransformer`` step.
     """
     out = df.copy()
-    out["total_shortfall"] = out["lha_shortfall_weekly"] + out["ben_cap_amount"].fillna(0.0)
+    out["total_shortfall"] = out["lha_shortfall_weekly"] + out["ben_cap_amount"]
     return out
 
 
@@ -95,13 +94,13 @@ def _make_imputer(config: Config) -> SimpleImputer:
     The config's 'zero' strategy maps to sklearn's 'constant' with
     fill_value=0 (sklearn doesn't have a 'zero' strategy natively).
     """
-    strategy = config.imputation.ben_cap_amount_strategy
+    strategy = config.imputation.continuous_imputation_strategy
     if strategy == "zero":
         return SimpleImputer(strategy="constant", fill_value=0.0)
     if strategy == "constant":
         return SimpleImputer(
             strategy="constant",
-            fill_value=config.imputation.ben_cap_amount_fill_value,
+            fill_value=config.imputation.continuous_imputation_fill_value,
         )
     return SimpleImputer(strategy=strategy)
 

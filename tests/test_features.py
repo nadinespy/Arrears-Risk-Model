@@ -162,11 +162,16 @@ def test_both_preprocessors_drop_excluded_columns(
 def test_engineered_feature_total_shortfall_added(
     config, joined_df: pd.DataFrame
 ) -> None:
-    """The engineer step creates total_shortfall before the ColumnTransformer runs."""
+    """The engineer step creates total_shortfall before the ColumnTransformer runs.
+
+    NaN in ben_cap_amount propagates through the sum; the downstream
+    continuous-feature imputer fills it under the configured strategy.
+    """
     pre = make_lr_preprocessor(config)
-    # Access the engineer step and check it adds the column.
     engineer_step = pre.named_steps["engineer"]
     out = engineer_step.transform(joined_df)
     assert "total_shortfall" in out.columns
-    expected = joined_df["lha_shortfall_weekly"] + joined_df["ben_cap_amount"].fillna(0)
+    expected = joined_df["lha_shortfall_weekly"] + joined_df["ben_cap_amount"]
     pd.testing.assert_series_equal(out["total_shortfall"], expected, check_names=False)
+    # The single NaN row in the fixture must carry through to total_shortfall.
+    assert out["total_shortfall"].isna().sum() == joined_df["ben_cap_amount"].isna().sum()

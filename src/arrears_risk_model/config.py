@@ -104,13 +104,19 @@ class ColumnConfig(_StrictModel):
 
 
 class Imputation(_StrictModel):
-    """Imputation strategy. Override via ``ARM_IMPUTATION__<FIELD>=...``."""
+    """Imputation strategy for continuous features. Override via
+    ``ARM_IMPUTATION__<FIELD>=...``.
 
-    ben_cap_amount_strategy: Literal["median", "mean", "constant", "zero"] = Field(
+    Applies to every column listed under ``columns.continuous`` (and to
+    the engineered continuous features). In practice ``ben_cap_amount``
+    is the only one with NaNs in the observed source data.
+    """
+
+    continuous_imputation_strategy: Literal["median", "mean", "constant", "zero"] = Field(
         "median",
-        description="How to fill missing ben_cap_amount values",
+        description="How to fill missing values in continuous columns",
     )
-    ben_cap_amount_fill_value: float | None = Field(
+    continuous_imputation_fill_value: float | None = Field(
         None,
         description="Constant used when strategy='constant'; ignored otherwise",
     )
