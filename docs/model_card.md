@@ -89,7 +89,11 @@ The weights represent a transparent value-judgement — that households with chi
 
 ### Approach
 
-No single fairness criterion is used as a deployment gate. This is a deliberate choice, not an oversight. Chouldechova (2017) and Kleinberg et al. (2016) showed that when base rates differ across groups — which they do here — it is mathematically impossible to satisfy demographic parity, equal opportunity, equalised odds, and predictive parity simultaneously. Choosing which criterion to prioritise is a policy decision requiring input from council leadership, legal, and community stakeholders, not a modelling decision.
+Two separate decisions sit behind the fairness setup, and they're worth distinguishing:
+
+1. **The model is not optimised against any single fairness criterion.** Chouldechova (2017) and Kleinberg et al. (2016) showed that when base rates differ across groups — which they do here — it is mathematically impossible to satisfy demographic parity, equal opportunity, equalised odds, and predictive parity simultaneously. Picking one to optimise against would silently trade off others without making that trade-off visible.
+
+2. **No automated deployment gate.** Even after picking a single criterion to monitor, one could still automate a hard gate on it (e.g., "block deployment if equal-opportunity gap > 0.1"). This repo deliberately doesn't, because picking which criterion to gate on, and at what threshold, is a policy decision requiring input from council leadership, legal, and community stakeholders. Hard-coding a threshold here would pre-empt that decision.
 
 Instead, the evaluation pipeline computes descriptive sliced metrics for each protected characteristic. These are surfaced in `metadata.json` for review at each training run and should be included in any governance or audit process.
 
@@ -141,6 +145,8 @@ The following checks are recommended before each production scoring run and as p
 |---|---|---|
 | Arrears base rate shift | Compare current `arrears_flag` rate in new data against training baseline (~25%) | > 5 percentage point shift → trigger retraining review |
 | Model performance on labelled new data | Compute ROC-AUC and PR-AUC on ground-truth labels once available (typically lagged ~3 months) | > 0.05 drop from training held-out value → review |
+
+Accuracy can only be measured directly once ground-truth labels arrive, which lags scoring by ~3 months. In the unlabelled period, feature drift (PSI) and score drift (KS) are the available proxies for accuracy degradation: a significant feature-distribution shift accompanied by a shifted score distribution is a strong signal that performance has likely drifted, even though we cannot quantify it before labels arrive.
 
 ### Fairness drift
 

@@ -9,7 +9,7 @@ paths:
   model_dir: models
   output_dir: outputs
 
-features:
+columns:
   # Continuous numeric features.
   continuous:
     - monthly_rent
@@ -101,7 +101,11 @@ hyperparameter_search:
     learning_rate: [0.05, 0.1]
 
 equity:
-  # Additive weights applied to predicted probability for prioritisation.
+  # Additive overlay applied to predicted probability before ranking.
   # Kept small and auditable — see docs/model_card.md for the framing.
-  children: 0.05    # household_type in {lone parent, couple with children} or fsm_eligible
-  disability: 0.05  # disability == 1
+  children:
+    weight: 0.05
+    household_types: ["Lone parent", "Couple with children"]
+    include_fsm_eligible: true
+  disability:
+    weight: 0.05  # applied whenever disability == 1

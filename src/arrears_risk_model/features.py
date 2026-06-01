@@ -51,8 +51,11 @@ ORDINAL_CATEGORIES: dict[str, list] = {
 }
 
 
-def _add_engineered_features(df: pd.DataFrame) -> pd.DataFrame:
-    """Add ``total_shortfall`` (used inside the sklearn Pipeline as a FunctionTransformer).
+def _add_total_shortfall(df: pd.DataFrame) -> pd.DataFrame:
+    """Add the engineered ``total_shortfall`` column.
+
+    Used inside the sklearn Pipeline as a ``FunctionTransformer`` step so
+    feature engineering happens *inside* the pipeline (no train/serve skew).
 
     total_shortfall = lha_shortfall_weekly + ben_cap_amount
     Missing ben_cap_amount is treated as 0 (household has no benefit cap).
@@ -60,6 +63,10 @@ def _add_engineered_features(df: pd.DataFrame) -> pd.DataFrame:
     the continuous-feature imputer downstream — keep the YAML's
     ``imputation.ben_cap_amount_strategy`` aligned with this convention
     (default ``zero``) so the two paths agree on what "missing" means.
+
+    If a second engineered feature is added later, give it its own
+    ``_add_<name>`` function and chain them inside a single
+    ``FunctionTransformer`` step.
     """
     out = df.copy()
     out["total_shortfall"] = out["lha_shortfall_weekly"] + out["ben_cap_amount"].fillna(0.0)
@@ -106,10 +113,10 @@ def make_lr_preprocessor(config: Config) -> Pipeline:
     sklearn ``Pipeline``. The ColumnTransformer step is accessible as
     ``pipeline.named_steps['column_transform']``.
     """
-    continuous_cols = config.features.continuous + config.features.engineered
-    categorical_cols = config.features.categorical
-    ordinal_cols = config.features.ordinal
-    binary_cols = config.features.binary
+    continuous_cols = config.columns.continuous + config.columns.engineered
+    categorical_cols = config.columns.categorical
+    ordinal_cols = config.columns.ordinal
+    binary_cols = config.columns.binary
 
     continuous_pipe = Pipeline([
         ("imputer", _make_imputer(config)),
@@ -147,7 +154,7 @@ def make_lr_preprocessor(config: Config) -> Pipeline:
     )
 
     return Pipeline([
-        ("engineer", FunctionTransformer(_add_engineered_features, validate=False)),
+        ("engineer", FunctionTransformer(_add_total_shortfall, validate=False)),
         ("column_transform", column_transform),
     ])
 
@@ -161,10 +168,10 @@ def make_xgb_preprocessor(config: Config) -> Pipeline:
     Unknown categories at inference time get -1 (XGBoost will treat them
     like any other unseen split value).
     """
-    continuous_cols = config.features.continuous + config.features.engineered
-    categorical_cols = config.features.categorical
-    ordinal_cols = config.features.ordinal
-    binary_cols = config.features.binary
+    continuous_cols = config.columns.continuous + config.columns.engineered
+    categorical_cols = config.columns.categorical
+    ordinal_cols = config.columns.ordinal
+    binary_cols = config.columns.binary
 
     column_transform = ColumnTransformer(
         transformers=[
@@ -192,7 +199,7 @@ def make_xgb_preprocessor(config: Config) -> Pipeline:
     )
 
     return Pipeline([
-        ("engineer", FunctionTransformer(_add_engineered_features, validate=False)),
+        ("engineer", FunctionTransformer(_add_total_shortfall, validate=False)),
         ("column_transform", column_transform),
     ])
 

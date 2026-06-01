@@ -35,13 +35,14 @@ The installed script entry point is ``arrears-predict``.
 
 A small additive weight is applied before ranking:
 
-- ``+config.equity.children`` if ``household_type`` ∈ {Lone parent,
-  Couple with children} or ``fsm_eligible = 1``.
-- ``+config.equity.disability`` if ``disability = 1``.
+- ``+config.equity.children.weight`` if ``household_type`` is in
+  ``config.equity.children.household_types`` (or, when
+  ``include_fsm_eligible`` is true, if ``fsm_eligible == 1``).
+- ``+config.equity.disability.weight`` if ``disability == 1``.
 
-Weights are configured in ``config/default.yaml`` and represent a
-transparent policy choice, not a statistical adjustment. See
-``docs/model_card.md`` for the framing.
+Both the weights and the qualifying criteria are configured in
+``config/default.yaml`` and represent transparent policy choices, not
+statistical adjustments. See ``docs/model_card.md`` for the framing.
 """
 
 from __future__ import annotations
@@ -60,8 +61,6 @@ from arrears_risk_model.data import prepare_dataset
 from arrears_risk_model.logging_config import configure_logging, get_logger
 
 logger = get_logger(__name__)
-
-_CHILDREN_HOUSEHOLD_TYPES = {"Lone parent", "Couple with children"}
 
 
 def load_latest_model(model_dir: Path | str, model_name: str = "xgb") -> tuple[Any, dict, Path]:
@@ -107,14 +106,13 @@ def apply_equity_overlay(
     """
     composite = predicted_proba.copy()
 
-    children_mask = (
-        x_df["household_type"].isin(_CHILDREN_HOUSEHOLD_TYPES)
-        | (x_df["fsm_eligible"] == 1)
-    )
-    composite[children_mask] += config.equity.children
+    children_mask = x_df["household_type"].isin(config.equity.children.household_types)
+    if config.equity.children.include_fsm_eligible:
+        children_mask = children_mask | (x_df["fsm_eligible"] == 1)
+    composite[children_mask] += config.equity.children.weight
 
     disability_mask = x_df["disability"] == 1
-    composite[disability_mask] += config.equity.disability
+    composite[disability_mask] += config.equity.disability.weight
 
     logger.info(
         "Equity overlay applied: %d children-eligible, %d disability-eligible households",
@@ -136,7 +134,7 @@ def run_prediction(config: Config, model_name: str = "xgb") -> Path:
     logger.info("Loading data for scoring")
     dataset = prepare_dataset(paths.household_data, paths.imd_data)
 
-    target = config.features.target
+    target = config.columns.target
     references = dataset["reference"].reset_index(drop=True)
     x_df = dataset.drop(columns=[target]).reset_index(drop=True)
 

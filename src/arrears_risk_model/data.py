@@ -26,7 +26,9 @@ from arrears_risk_model.schemas import (
     IMD_LSOA_CODE_COL,
     IMD_RANK_COL,
     JoinedSchema,
+    JoinedSchemaUnlabelled,
     RawHouseholdSchema,
+    RawHouseholdSchemaUnlabelled,
     RawIMDSchema,
 )
 
@@ -43,12 +45,18 @@ _IMD_RENAME_MAP = {
 }
 
 
-def load_household_data(path: Path | str) -> pd.DataFrame:
+def load_household_data(path: Path | str, *, require_target: bool = True) -> pd.DataFrame:
     """Read and validate ``household_data.xlsx``.
 
-    The input must conform to :data:`RawHouseholdSchema`; the function
-    raises ``pandera.errors.SchemaError`` on any mismatch (unknown
-    category, wrong dtype, missing/extra column, malformed LSOA code).
+    When ``require_target`` is ``True`` (the default, for training), the
+    input must conform to :data:`RawHouseholdSchema` — both ``arrears_flag``
+    and ``arrears_amount`` are required. When ``False`` (for prediction
+    on fresh unseen data), :data:`RawHouseholdSchemaUnlabelled` is used,
+    which drops those two columns from the contract.
+
+    The function raises ``pandera.errors.SchemaError`` on any mismatch
+    (unknown category, wrong dtype, missing/extra column, malformed
+    LSOA code).
     """
     path = Path(path)
     logger.info("Reading household data from %s", path)
@@ -60,7 +68,8 @@ def load_household_data(path: Path | str) -> pd.DataFrame:
     if not nulls.empty:
         logger.info("Null counts: %s", nulls.to_dict())
 
-    return RawHouseholdSchema.validate(df)
+    schema = RawHouseholdSchema if require_target else RawHouseholdSchemaUnlabelled
+    return schema.validate(df)
 
 
 def load_imd(path: Path | str) -> pd.DataFrame:
@@ -166,16 +175,29 @@ def verify_arrears_consistency(df: pd.DataFrame) -> int:
     return int(inconsistent)
 
 
-def prepare_dataset(household_path: Path | str, imd_path: Path | str) -> pd.DataFrame:
-    """Run the full load → join → recode chain. Returns a frame that
-    validates against :data:`JoinedSchema`.
+def prepare_dataset(
+    household_path: Path | str,
+    imd_path: Path | str,
+    *,
+    require_target: bool = True,
+) -> pd.DataFrame:
+    """Run the full load → join → recode chain.
+
+    When ``require_target`` is ``True`` (training/evaluation), the
+    household input must include ``arrears_flag`` and ``arrears_amount``;
+    the result validates against :data:`JoinedSchema`. When ``False``
+    (production scoring of fresh data), those columns are not required;
+    the result validates against :data:`JoinedSchemaUnlabelled`, and the
+    arrears flag/amount consistency check is skipped.
     """
-    household = load_household_data(household_path)
+    household = load_household_data(household_path, require_target=require_target)
     imd = load_imd(imd_path)
-    verify_arrears_consistency(household)
+    if require_target:
+        verify_arrears_consistency(household)
     joined = join_imd(household, imd)
     recoded = recode_binaries(joined)
-    return JoinedSchema.validate(recoded)
+    schema = JoinedSchema if require_target else JoinedSchemaUnlabelled
+    return schema.validate(recoded)
 
 
 __all__ = [

@@ -24,7 +24,7 @@ def _minimal_valid_yaml() -> dict:
             "model_dir": "m",
             "output_dir": "o",
         },
-        "features": {
+        "columns": {
             "continuous": [],
             "binary": [],
             "categorical": [],
@@ -43,24 +43,26 @@ def test_default_config_loads():
     assert isinstance(config, Config)
     # Spot-check a few fields to confirm the YAML round-tripped.
     assert config.training.random_state == 42
-    assert config.features.target == "arrears_flag"
-    assert "monthly_rent" in config.features.continuous
-    assert "tenure_type" in config.features.categorical
-    assert config.equity.children == 0.05
+    assert config.columns.target == "arrears_flag"
+    assert "monthly_rent" in config.columns.continuous
+    assert "tenure_type" in config.columns.categorical
+    assert config.equity.children.weight == 0.05
+    assert "Lone parent" in config.equity.children.household_types
+    assert config.equity.disability.weight == 0.05
 
 
 def test_features_helper_property():
     """all_input_features concatenates the four typed feature lists + engineered."""
     config = load_config()
     expected = (
-        config.features.continuous
-        + config.features.binary
-        + config.features.categorical
-        + config.features.ordinal
-        + config.features.engineered
+        config.columns.continuous
+        + config.columns.binary
+        + config.columns.categorical
+        + config.columns.ordinal
+        + config.columns.engineered
     )
-    assert config.features.all_input_features == expected
-    assert config.features.target not in config.features.all_input_features
+    assert config.columns.all_input_features == expected
+    assert config.columns.target not in config.columns.all_input_features
 
 
 def test_custom_yaml_loads(tmp_path):
@@ -143,7 +145,7 @@ def test_custom_yaml_does_not_merge_with_default(tmp_path):
     on the class.
     """
     data = _minimal_valid_yaml()
-    del data["features"]["sensitive_features"]  # required → must trigger error
+    del data["columns"]["sensitive_features"]  # required → must trigger error
     yaml_path = tmp_path / "incomplete.yaml"
     yaml_path.write_text(yaml.safe_dump(data))
     with pytest.raises(ValidationError, match="sensitive_features"):

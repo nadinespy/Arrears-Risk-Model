@@ -179,3 +179,29 @@ def test_prepare_dataset_e2e(household_xlsx: Path, imd_xlsx: Path) -> None:
     # binaries are recoded
     assert df["arrears_flag"].dtype.kind == "i"
     assert set(df["arrears_flag"].unique()).issubset({0, 1})
+
+
+def test_prepare_dataset_unlabelled(
+    raw_household_df: pd.DataFrame, imd_xlsx: Path, tmp_path: Path,
+) -> None:
+    """require_target=False accepts an export with no arrears columns."""
+    unlabelled = raw_household_df.drop(columns=["arrears_flag", "arrears_amount"])
+    path = tmp_path / "unlabelled.xlsx"
+    unlabelled.to_excel(path, index=False)
+
+    df = prepare_dataset(path, imd_xlsx, require_target=False)
+    assert "arrears_flag" not in df.columns
+    assert "arrears_amount" not in df.columns
+    assert {"imd_rank", "imd_decile"}.issubset(df.columns)
+
+
+def test_prepare_dataset_labelled_default(
+    raw_household_df: pd.DataFrame, imd_xlsx: Path, tmp_path: Path,
+) -> None:
+    """Default require_target=True rejects an unlabelled export."""
+    unlabelled = raw_household_df.drop(columns=["arrears_flag", "arrears_amount"])
+    path = tmp_path / "unlabelled.xlsx"
+    unlabelled.to_excel(path, index=False)
+
+    with pytest.raises((SchemaError, SchemaErrors)):
+        prepare_dataset(path, imd_xlsx)

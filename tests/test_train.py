@@ -112,7 +112,7 @@ def test_saved_pipelines_are_loadable_and_predict(training_config) -> None:
 
     from arrears_risk_model.data import prepare_dataset
     dataset = prepare_dataset(household_path, imd_path)
-    x_df = dataset.drop(columns=[config.features.target])
+    x_df = dataset.drop(columns=[config.columns.target])
 
     for fname in ("lr_pipeline.joblib", "xgb_pipeline.joblib"):
         pipe = joblib.load(run_dir / fname)

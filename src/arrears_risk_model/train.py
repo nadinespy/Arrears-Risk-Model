@@ -81,7 +81,7 @@ def run_training(config: Config) -> Path:
     logger.info("Dataset ready: %d rows, %d columns", len(dataset), len(dataset.columns))
 
     # --- Split --------------------------------------------------------------
-    target = config.features.target
+    target = config.columns.target
     x_df = dataset.drop(columns=[target])
     y = dataset[target]
 
@@ -118,10 +118,16 @@ def run_training(config: Config) -> Path:
                 "Tuning %s via grid search (scoring=%s, grid=%s)",
                 model_name, config.hyperparameter_search.scoring, grid,
             )
+            # GridSearchCV(refit=...) does the final fit on the full
+            # training set with the winning hyperparameters; the returned
+            # estimator is ready for predict_proba.
             fitted, cv_res = tune_and_cross_validate(
                 pipeline, x_train, y_train, grid, config, model_name
             )
         else:
+            # cross_validate_model only scores; it never fits the
+            # original pipeline. We have to do the full-training-set
+            # fit ourselves before evaluating on the held-out set.
             cv_res = cross_validate_model(pipeline, x_train, y_train, config, model_name)
             logger.info("Fitting %s on full training set", model_name)
             pipeline.fit(x_train, y_train)
@@ -137,7 +143,7 @@ def run_training(config: Config) -> Path:
         )
         fairness_res = compute_fairness_metrics(
             fitted, x_test, y_test, model_name,
-            config.features.sensitive_features,
+            config.columns.sensitive_features,
             threshold=config.evaluation.threshold,
         )
 
@@ -163,7 +169,7 @@ def run_training(config: Config) -> Path:
         "trained_at": timestamp,
         "n_train": len(x_train),
         "n_test": len(x_test),
-        "features": config.features.all_input_features,
+        "features": config.columns.all_input_features,
         "target": target,
         "config": config.model_dump(mode="json"),
         "library_versions": {

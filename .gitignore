@@ -51,6 +51,7 @@ outputs/
 arm_analysis.ipynb
 arm_approach.md
 dismissed_future_work.md
+notes.md
 
 # Test / coverage
 .pytest_cache/

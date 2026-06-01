@@ -22,21 +22,21 @@ def _expected_lr_output_cols(config, df: pd.DataFrame) -> int:
     count is data-dependent. We derive it from the fixture rather than
     hardcoding real-data cardinalities.
     """
-    n_continuous = len(config.features.continuous) + len(config.features.engineered)
-    n_binary = len(config.features.binary)
-    n_categorical = sum(df[c].nunique() for c in config.features.categorical)
-    n_ordinal = len(config.features.ordinal)
+    n_continuous = len(config.columns.continuous) + len(config.columns.engineered)
+    n_binary = len(config.columns.binary)
+    n_categorical = sum(df[c].nunique() for c in config.columns.categorical)
+    n_ordinal = len(config.columns.ordinal)
     return n_continuous + n_binary + n_categorical + n_ordinal
 
 
 def _expected_xgb_output_cols(config) -> int:
     """x_outGB preprocessor: all feature groups produce one integer column each."""
     return (
-        len(config.features.continuous)
-        + len(config.features.engineered)
-        + len(config.features.binary)
-        + len(config.features.categorical)
-        + len(config.features.ordinal)
+        len(config.columns.continuous)
+        + len(config.columns.engineered)
+        + len(config.columns.binary)
+        + len(config.columns.categorical)
+        + len(config.columns.ordinal)
     )
 
 
@@ -89,7 +89,7 @@ def test_lr_preprocessor_scales_continuous(config, joined_df: pd.DataFrame) -> N
     """Continuous columns are roughly standardised (mean ≈ 0, std ≈ 1) after scaling."""
     pre = make_lr_preprocessor(config)
     x_out = pre.fit_transform(joined_df)
-    n_cont = len(config.features.continuous) + len(config.features.engineered)
+    n_cont = len(config.columns.continuous) + len(config.columns.engineered)
     continuous_block = x_out[:, :n_cont]
     # With only 50 rows the mean won't be exactly 0, but should be close.
     assert abs(continuous_block.mean()) < 1.0
@@ -143,12 +143,12 @@ def test_xgb_preprocessor_no_scaling(config, joined_df: pd.DataFrame) -> None:
 def test_both_preprocessors_drop_excluded_columns(
     config, joined_df: pd.DataFrame
 ) -> None:
-    """Columns in features.excluded (reference, lsoa21cd, arrears_amount, etc.)
+    """Columns in columns.excluded (reference, lsoa21cd, arrears_amount, etc.)
     are not passed through to the model."""
     lr_pre = make_lr_preprocessor(config)
     xgb_pre = make_xgb_preprocessor(config)
 
-    for col in config.features.excluded:
+    for col in config.columns.excluded:
         assert col in joined_df.columns, f"{col!r} missing from fixture — check conftest"
 
     lr_x_out = lr_pre.fit_transform(joined_df)

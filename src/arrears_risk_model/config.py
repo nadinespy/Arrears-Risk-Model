@@ -13,7 +13,7 @@ Examples::
     config.training.test_size              ARM_TRAINING__TEST_SIZE=0.25
     config.models.xgb.n_estimators         ARM_MODELS__XGB__N_ESTIMATORS=250
     config.models.lr.C                     ARM_MODELS__LR__C=0.5
-    config.equity.children                 ARM_EQUITY__CHILDREN=0.1
+    config.equity.children.weight          ARM_EQUITY__CHILDREN__WEIGHT=0.1
     config.paths.model_dir                 ARM_PATHS__MODEL_DIR=/tmp/models
 
 The override precedence (highest to lowest) is: explicit kwargs to
@@ -73,12 +73,17 @@ class Paths(_StrictModel):
         )
 
 
-class Features(_StrictModel):
-    """Which columns the model consumes, grouped by how they're encoded.
+class ColumnConfig(_StrictModel):
+    """Column-level configuration for the modelling pipeline.
 
-    Override via ``ARM_FEATURES__<FIELD>=...``. List-valued fields take a
+    Groups every column-related setting in one place: which columns are
+    inputs (continuous/binary/categorical/ordinal/engineered), which is
+    the target, which are excluded (IDs, leakage), and which are sliced
+    for fairness reporting.
+
+    Override via ``ARM_COLUMNS__<FIELD>=...``. List-valued fields take a
     JSON array as the env-var value, e.g.
-    ``ARM_FEATURES__CONTINUOUS='["monthly_rent","income_after_costs"]'``.
+    ``ARM_COLUMNS__CONTINUOUS='["monthly_rent","income_after_costs"]'``.
     """
 
     continuous: list[str] = Field(description="Numeric features used as-is (scaled in LR pipeline)")
@@ -218,17 +223,41 @@ class HyperparameterSearch(_StrictModel):
     )
 
 
-class EquityWeights(_StrictModel):
-    """Additive prioritisation weights. Override via ``ARM_EQUITY__<FIELD>=...``.
+class EquityChildren(_StrictModel):
+    """Children uplift — both the weight and the criteria for who counts.
 
-    Composite score = predicted_probability + sum of weights for criteria
-    the household meets. Deliberately small and auditable per the
-    original Section 6.4 framing — not a fairness model, a transparent
-    value-judgement uplift. See ``docs/model_card.md``.
+    A household qualifies if its ``household_type`` is in ``household_types``,
+    or (when ``include_fsm_eligible`` is true) if ``fsm_eligible == 1``.
     """
 
-    children: float = Field(0.05, description="Uplift if household has children")
-    disability: float = Field(0.05, description="Uplift if household has a disabled member")
+    weight: float = Field(0.05, description="Uplift added to predicted_proba")
+    household_types: list[str] = Field(
+        default_factory=lambda: ["Lone parent", "Couple with children"],
+        description="household_type values that qualify",
+    )
+    include_fsm_eligible: bool = Field(
+        True,
+        description="If true, fsm_eligible == 1 also qualifies the household",
+    )
+
+
+class EquityDisability(_StrictModel):
+    """Disability uplift. Triggered whenever ``disability == 1``."""
+
+    weight: float = Field(0.05, description="Uplift added to predicted_proba")
+
+
+class Equity(_StrictModel):
+    """Additive prioritisation overlay. Override via ``ARM_EQUITY__<...>=...``.
+
+    Composite score = predicted_probability + sum of applicable weights.
+    Deliberately small and auditable per the original Section 6.4 framing —
+    not a fairness model, a transparent value-judgement uplift. See
+    ``docs/model_card.md``.
+    """
+
+    children: EquityChildren = EquityChildren()
+    disability: EquityDisability = EquityDisability()
 
 
 class Config(BaseSettings):
@@ -243,13 +272,13 @@ class Config(BaseSettings):
     )
 
     paths: Paths
-    features: Features
+    columns: ColumnConfig
     imputation: Imputation = Imputation()
     models: Models = Models()
     training: Training = Training()
     evaluation: Evaluation = Evaluation()
     hyperparameter_search: HyperparameterSearch = HyperparameterSearch()
-    equity: EquityWeights = EquityWeights()
+    equity: Equity = Equity()
 
     @classmethod
     def settings_customise_sources(

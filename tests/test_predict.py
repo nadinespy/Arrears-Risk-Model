@@ -10,7 +10,6 @@ import pytest
 
 from arrears_risk_model.config import load_config
 from arrears_risk_model.predict import (
-    _CHILDREN_HOUSEHOLD_TYPES,
     apply_equity_overlay,
     load_latest_model,
     run_prediction,
@@ -158,19 +157,23 @@ def test_input_flag_overrides_household_path(
     assert df_out["reference"].str.startswith("NEW").all()
 
 
+def _children_mask(df: pd.DataFrame, config) -> pd.Series:
+    mask = df["household_type"].isin(config.equity.children.household_types)
+    if config.equity.children.include_fsm_eligible:
+        mask = mask | (df["fsm_eligible"] == 1)
+    return mask
+
+
 def test_equity_overlay_children_uplift(joined_df: pd.DataFrame) -> None:
     """Children-eligible households receive at least the configured children weight."""
     config = load_config()
     base = pd.Series(0.5, index=joined_df.index)
     composite = apply_equity_overlay(base, joined_df, config)
 
-    children_mask = (
-        joined_df["household_type"].isin(_CHILDREN_HOUSEHOLD_TYPES)
-        | (joined_df["fsm_eligible"] == 1)
-    )
-    if children_mask.any():
+    mask = _children_mask(joined_df, config)
+    if mask.any():
         assert (
-            composite[children_mask] >= base[children_mask] + config.equity.children - 1e-9
+            composite[mask] >= base[mask] + config.equity.children.weight - 1e-9
         ).all()
 
 
@@ -183,7 +186,7 @@ def test_equity_overlay_disability_uplift(joined_df: pd.DataFrame) -> None:
     disability_mask = joined_df["disability"] == 1
     if disability_mask.any():
         assert (
-            composite[disability_mask] >= base[disability_mask] + config.equity.disability - 1e-9
+            composite[disability_mask] >= base[disability_mask] + config.equity.disability.weight - 1e-9
         ).all()
 
 
@@ -193,11 +196,29 @@ def test_equity_overlay_no_uplift_for_ineligible(joined_df: pd.DataFrame) -> Non
     base = pd.Series(0.5, index=joined_df.index)
     composite = apply_equity_overlay(base, joined_df, config)
 
-    children_mask = (
-        joined_df["household_type"].isin(_CHILDREN_HOUSEHOLD_TYPES)
-        | (joined_df["fsm_eligible"] == 1)
-    )
+    children_mask = _children_mask(joined_df, config)
     disability_mask = joined_df["disability"] == 1
     no_overlay = ~children_mask & ~disability_mask
     if no_overlay.any():
         assert (composite[no_overlay] == base[no_overlay]).all()
+
+
+def test_equity_overlay_respects_fsm_toggle(joined_df: pd.DataFrame) -> None:
+    """include_fsm_eligible=False: fsm_eligible alone no longer triggers the children uplift."""
+    config = load_config().model_copy(update={
+        "equity": load_config().equity.model_copy(update={
+            "children": load_config().equity.children.model_copy(update={
+                "include_fsm_eligible": False,
+            }),
+        }),
+    })
+    base = pd.Series(0.5, index=joined_df.index)
+    composite = apply_equity_overlay(base, joined_df, config)
+
+    fsm_only = (
+        ~joined_df["household_type"].isin(config.equity.children.household_types)
+        & (joined_df["fsm_eligible"] == 1)
+        & (joined_df["disability"] == 0)
+    )
+    if fsm_only.any():
+        assert (composite[fsm_only] == base[fsm_only]).all()

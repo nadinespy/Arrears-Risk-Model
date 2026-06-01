@@ -9,7 +9,9 @@ from pandera.errors import SchemaError, SchemaErrors
 from arrears_risk_model.schemas import (
     IMD_DECILE_COL,
     JoinedSchema,
+    JoinedSchemaUnlabelled,
     RawHouseholdSchema,
+    RawHouseholdSchemaUnlabelled,
     RawIMDSchema,
 )
 
@@ -107,3 +109,37 @@ def test_joined_rejects_missing_imd_attach(joined_df: pd.DataFrame) -> None:
     bad = joined_df.drop(columns=["imd_rank", "imd_decile"])
     with pytest.raises((SchemaError, SchemaErrors)):
         JoinedSchema.validate(bad)
+
+
+# ---------- Unlabelled schemas (no arrears_flag / arrears_amount) ----------
+
+def test_raw_household_unlabelled_validates_without_target(
+    raw_household_df: pd.DataFrame,
+) -> None:
+    """A fresh production export with no target columns validates."""
+    unlabelled = raw_household_df.drop(columns=["arrears_flag", "arrears_amount"])
+    validated = RawHouseholdSchemaUnlabelled.validate(unlabelled)
+    assert "arrears_flag" not in validated.columns
+    assert "arrears_amount" not in validated.columns
+
+
+def test_raw_household_unlabelled_rejects_target_columns(
+    raw_household_df: pd.DataFrame,
+) -> None:
+    """``strict=True`` means an arrears_flag column makes the unlabelled
+    schema fail — operators must explicitly drop it before scoring."""
+    with pytest.raises((SchemaError, SchemaErrors)):
+        RawHouseholdSchemaUnlabelled.validate(raw_household_df)
+
+
+def test_joined_unlabelled_validates_without_target(joined_df: pd.DataFrame) -> None:
+    """The joined schema without target columns accepts an unlabelled frame."""
+    unlabelled = joined_df.drop(columns=["arrears_flag", "arrears_amount"])
+    validated = JoinedSchemaUnlabelled.validate(unlabelled)
+    assert "arrears_flag" not in validated.columns
+
+
+def test_joined_unlabelled_rejects_target_columns(joined_df: pd.DataFrame) -> None:
+    """A frame still carrying arrears_flag fails the unlabelled schema."""
+    with pytest.raises((SchemaError, SchemaErrors)):
+        JoinedSchemaUnlabelled.validate(joined_df)
