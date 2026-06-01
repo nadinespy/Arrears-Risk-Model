@@ -220,9 +220,8 @@ def test_equity_overlay_disability_uplift(joined_df: pd.DataFrame) -> None:
 
     disability_mask = joined_df["disability"] == 1
     if disability_mask.any():
-        assert (
-            composite[disability_mask] >= base[disability_mask] + config.equity.disability.weight - 1e-9
-        ).all()
+        threshold = base[disability_mask] + config.equity.disability.weight - 1e-9
+        assert (composite[disability_mask] >= threshold).all()
 
 
 def test_equity_overlay_no_uplift_for_ineligible(joined_df: pd.DataFrame) -> None:

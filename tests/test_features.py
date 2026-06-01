@@ -30,7 +30,7 @@ def _expected_lr_output_cols(config, df: pd.DataFrame) -> int:
 
 
 def _expected_xgb_output_cols(config) -> int:
-    """x_outGB preprocessor: all feature groups produce one integer column each."""
+    """XGB preprocessor: all feature groups produce one integer column each."""
     return (
         len(config.columns.continuous)
         + len(config.columns.engineered)
@@ -95,7 +95,7 @@ def test_lr_preprocessor_scales_continuous(config, joined_df: pd.DataFrame) -> N
     assert abs(continuous_block.mean()) < 1.0
 
 
-# ---------- x_outGB preprocessor ----------
+# ---------- XGB preprocessor ----------
 
 def test_xgb_preprocessor_fits_and_transforms(
     config, joined_df: pd.DataFrame
@@ -104,11 +104,11 @@ def test_xgb_preprocessor_fits_and_transforms(
     pre = make_xgb_preprocessor(config)
     x_out = pre.fit_transform(joined_df)
     assert x_out.shape[0] == len(joined_df)
-    assert not np.isnan(x_out).any(), "NaN survived x_outGB preprocessing"
+    assert not np.isnan(x_out).any(), "NaN survived XGB preprocessing"
 
 
 def test_xgb_preprocessor_output_shape(config, joined_df: pd.DataFrame) -> None:
-    """x_outGB output has one column per feature (no explosion from one-hot)."""
+    """XGB output has one column per feature (no explosion from one-hot)."""
     pre = make_xgb_preprocessor(config)
     x_out = pre.fit_transform(joined_df)
     expected = _expected_xgb_output_cols(config)
@@ -129,7 +129,7 @@ def test_xgb_preprocessor_handles_unseen_category(
 
 
 def test_xgb_preprocessor_no_scaling(config, joined_df: pd.DataFrame) -> None:
-    """x_outGB continuous columns are NOT standardised — values keep original scale."""
+    """XGB continuous columns are NOT standardised — values keep original scale."""
     pre = make_xgb_preprocessor(config)
     x_out = pre.fit_transform(joined_df)
     # monthly_rent is the first continuous column; its original mean is ~873.

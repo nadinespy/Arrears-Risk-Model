@@ -1,4 +1,4 @@
-"""Tests for the full LR and x_outGBoost pipeline factories."""
+"""Tests for the full LR and XGBoost pipeline factories."""
 
 from __future__ import annotations
 
@@ -67,10 +67,10 @@ def test_lr_pipeline_serialises(config, x_out_y, tmp_path) -> None:
     np.testing.assert_array_equal(proba_before, proba_after)
 
 
-# ---------- x_outGB pipeline ----------
+# ---------- XGB pipeline ----------
 
 def test_xgb_pipeline_fits(config, x_out_y) -> None:
-    """x_outGB pipeline fits on synthetic data without error."""
+    """XGB pipeline fits on synthetic data without error."""
     x_train, y_train = x_out_y
     pipe = make_xgb_pipeline(config)
     pipe.fit(x_train, y_train)
@@ -88,7 +88,7 @@ def test_xgb_pipeline_predict_proba(config, x_out_y) -> None:
 
 
 def test_xgb_pipeline_serialises(config, x_out_y, tmp_path) -> None:
-    """Fitted x_outGB pipeline round-trips through joblib."""
+    """Fitted XGB pipeline round-trips through joblib."""
     x_train, y_train = x_out_y
     pipe = make_xgb_pipeline(config)
     pipe.fit(x_train, y_train)
