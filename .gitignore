@@ -44,6 +44,7 @@ outputs/
 # Working files not meant for the repo
 2026-05-03_conversation_and_plan.md
 .claude/
+untracked_docs/
 
 # Scratch references from the prior analytical project (kept on disk
 # locally for reference, but not committed to this repo — their content
